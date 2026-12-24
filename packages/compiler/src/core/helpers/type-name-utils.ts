@@ -30,6 +30,9 @@ export interface TypeNameOptions {
   nameOnly?: boolean;
 }
 
+/** Unnamed models and unions whose names are being built, to stop on self-references. */
+const expandingTypes = new Set<Model | Union>();
+
 /** Format a type's name or inline representation, omitting standard-library namespace prefixes. */
 export function getTypeName(type: Type, options?: TypeNameOptions): string {
   switch (type.kind) {
@@ -213,9 +216,12 @@ function getModelName(model: Model, options: TypeNameOptions | undefined) {
   }
 
   if (model.name === "") {
-    return (
-      nsPrefix +
-      `{ ${[...model.properties.values()].map((prop) => `${prop.name}: ${getTypeName(prop.type, options)}`).join(", ")} }`
+    return expandUnnamedType(
+      model,
+      "{ ... }",
+      () =>
+        nsPrefix +
+        `{ ${[...model.properties.values()].map((prop) => `${prop.name}: ${getTypeName(prop.type, options)}`).join(", ")} }`,
     );
   }
   const modelName = nsPrefix + getIdentifierName(model.name, options);
@@ -266,10 +272,32 @@ function getOperationParametersName(
 
 function getUnionName(type: Union, options: TypeNameOptions | undefined): string {
   const nsPrefix = type.expression ? "" : getNamespacePrefix(type.namespace, options);
-  const typeName = type.name
-    ? getIdentifierName(type.name, options)
-    : [...type.variants.values()].map((x) => getTypeName(x.type, options)).join(" | ");
-  return nsPrefix + typeName;
+  if (type.name) {
+    return nsPrefix + getIdentifierName(type.name, options);
+  }
+  return expandUnnamedType(
+    type,
+    "union { ... }",
+    () =>
+      nsPrefix + [...type.variants.values()].map((x) => getTypeName(x.type, options)).join(" | "),
+  );
+}
+
+/** Write an unnamed type out inline, printing `selfReference` where it contains itself. */
+function expandUnnamedType(
+  type: Model | Union,
+  selfReference: string,
+  expand: () => string,
+): string {
+  if (expandingTypes.has(type)) {
+    return selfReference;
+  }
+  expandingTypes.add(type);
+  try {
+    return expand();
+  } finally {
+    expandingTypes.delete(type);
+  }
 }
 
 /**
