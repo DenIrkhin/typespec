@@ -1,6 +1,7 @@
+import { expectDiagnostics } from "@typespec/compiler/testing";
 import assert, { strictEqual } from "assert";
 import { it } from "vitest";
-import { emitSchema } from "./utils.js";
+import { emitSchema, emitSchemaWithDiagnostics } from "./utils.js";
 
 it("inlines into the defs of each referencing schema by default", async () => {
   const schemas = await emitSchema(
@@ -217,4 +218,35 @@ it("handles circular refs among non-json schema types", async () => {
   assert(schemas["R.json"] !== undefined);
   assert(Object.keys(schemas).length === 1);
   assert(Object.keys(schemas["R.json"].$defs).length === 2);
+});
+
+it("reports a cycle through a model expression", async () => {
+  const [, diagnostics] = await emitSchemaWithDiagnostics(`
+    model Test {
+      nested: {
+        parent?: Test.nested::type;
+      };
+    }
+  `);
+  expectDiagnostics(diagnostics, {
+    code: "@typespec/json-schema/inline-cycle",
+    message: /^Cycle detected in '\{ parent: \{ \.\.\. \} \}/,
+  });
+});
+
+it("reports a cycle through a template instance that has no name", async () => {
+  const [, diagnostics] = await emitSchemaWithDiagnostics(`
+    model Node<T> {
+      value: T;
+      next?: Node<T>;
+    }
+
+    model Test {
+      head: Node<string | int32>;
+    }
+  `);
+  expectDiagnostics(diagnostics, {
+    code: "@typespec/json-schema/inline-cycle",
+    message: /^Cycle detected in 'test\.Node<string \| int32>/,
+  });
 });

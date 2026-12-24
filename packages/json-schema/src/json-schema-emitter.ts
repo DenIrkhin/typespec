@@ -7,6 +7,7 @@ import {
   type EmitterOutput,
   ObjectBuilder,
   Placeholder,
+  type ReferenceCycle,
   type Scope,
   type SourceFile,
   type SourceFileScope,
@@ -564,6 +565,22 @@ export class JsonSchemaEmitter extends TypeEmitter<Record<string, any>, JSONSche
     }
 
     throw new Error("JSON Pointer refs to arbitrary schemas is not supported");
+  }
+
+  circularReference(
+    target: EmitEntity<Record<string, any>>,
+    scope: Scope<Record<string, any>> | undefined,
+    cycle: ReferenceCycle,
+  ): Record<string, any> | EmitEntity<Record<string, any>> {
+    if (!cycle.containsDeclaration) {
+      reportDiagnostic(this.emitter.getProgram(), {
+        code: "inline-cycle",
+        format: { type: cycle.toString() },
+        target: cycle.first.type,
+      });
+      return {};
+    }
+    return super.circularReference(target, scope, cycle);
   }
 
   scalarInstantiation(

@@ -1,6 +1,6 @@
 import { strictEqual } from "assert";
 import { describe, it } from "vitest";
-import type { TypeNameOptions } from "../../src/index.js";
+import type { Model, TypeNameOptions } from "../../src/index.js";
 import { getTypeName } from "../../src/index.js";
 import { Tester } from "../tester.js";
 
@@ -42,6 +42,37 @@ describe("union", () => {
   it("simple named union", () => assertNameFor(`union /*target*/Pet {}`, "Pet"));
   it("include namespace qualifier", () =>
     assertNameFor(`namespace Foo { union /*target*/Pet {} }`, "Foo.Pet"));
+});
+
+describe("model expression", () => {
+  async function getPropertyTypeName(code: string) {
+    const { program } = await Tester.compile(code);
+    const foo = program.resolveTypeReference("Foo")[0] as Model;
+    return getTypeName(foo.properties.get("prop")!.type);
+  }
+
+  it("stops at a reference back to itself", async () => {
+    strictEqual(
+      await getPropertyTypeName(`
+        model Foo {
+          prop: { self?: Foo.prop::type; list?: Foo.prop::type[] };
+        }
+      `),
+      "{ self: { ... }, list: { ... }[] }",
+    );
+  });
+
+  it("expands the same expression each time it is repeated without a cycle", async () => {
+    strictEqual(
+      await getPropertyTypeName(`
+        alias Point = { x: int32 };
+        model Foo {
+          prop: { from: Point; to: Point };
+        }
+      `),
+      "{ from: { x: int32 }, to: { x: int32 } }",
+    );
+  });
 });
 
 describe("operation parameters", () => {

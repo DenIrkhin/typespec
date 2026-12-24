@@ -187,6 +187,12 @@ export const $lib = createTypeSpecLibrary({
         fragment: "The 'file-name' option must not contain '#', which is a URI fragment delimiter.",
       },
     },
+    "inline-cycle": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Cycle detected in '${"type"}'. The emitter can only reference named types: declare a named model, or pass named types as template arguments.`,
+      },
+    },
     "duplicate-output-file": {
       severity: "error",
       messages: {

@@ -480,6 +480,18 @@ describe("type name", () => {
     `);
     expect(getTypeName(Foo.properties.get("named")!.type)).toBe("Color");
   });
+
+  it("stops where an anonymous union refers back to itself", async () => {
+    const { Foo } = await Tester.compile(t.code`
+      alias Tree = union { string, Tree[] };
+      model ${t.model("Foo")} {
+        tree: Tree;
+        nested: union { s: string, list: Foo.nested::type[] };
+      }
+    `);
+    expect(getTypeName(Foo.properties.get("tree")!.type)).toBe("string | union { ... }[]");
+    expect(getTypeName(Foo.properties.get("nested")!.type)).toBe("string | union { ... }[]");
+  });
 });
 
 describe("decorators", () => {
